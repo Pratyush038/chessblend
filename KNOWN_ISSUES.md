@@ -4,9 +4,6 @@ Shortcomings found during the MVP. To fix later.
 
 ## Openings comparison (`src/lib/score.ts`, `src/lib/traits.ts`)
 
-- **"Unknown" counts as an opening.** It is hidden from the displayed lists but still part of the
-  `openingsWhite` / `openingsBlack` distributions, so two players with many unlabelled games get a
-  false boost in the cosine similarity. Drop the `unknown` key before comparing.
 - **Family level is coarse.** "Sicilian Defense: Najdorf" and "Sicilian Defense: Dragon" both become
   "Sicilian Defense", so very different repertoires look identical. Variation level would be rarer and
   noisier with ~500 games; maybe blend both levels.
@@ -41,3 +38,20 @@ Shortcomings found during the MVP. To fix later.
 - **Redis path untested:** the Upstash path has not been tested against a real database (only the in-memory fallback).
 - **Celebrity chips not pre-warmed:** the first click on Hikaru, GothamChess or EricRosen hits the APIs live.
 - **Hard Vercel limit:** `maxDuration = 60` s on the API route; a cold Lichess + Chess.com pair is close to that on slow days.
+
+## Masters mode
+
+- **Only 35 masters.** Several big names were skipped: no recent games on that account (Gukesh, Arjun Erigaisi),
+  or the account couldn't be verified. Add more candidates in `scripts/build-masters.ts`.
+- **Noisy profiles for some masters:** a few have under 120 games in the window (Anish Giri, John Bartholomew,
+  Levon Aronian).
+- **Offsets are tuned on 166 players.** Balanced on the pool, but the most common #1 among real users may still
+  drift. Recheck once there is real traffic.
+- **The match % is relative**, not absolute: it ranks the pair against all player-master pairs in the pool.
+
+## Results and sharing
+
+- **Dev results don't survive restarts:** without Redis, stored results live in memory and vanish when the dev server
+  restarts (fine locally; production needs Upstash).
+- **"You" detection is per browser:** the creator is remembered in localStorage, so opening your own link on another
+  device shows names instead of "You".

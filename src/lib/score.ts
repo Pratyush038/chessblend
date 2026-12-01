@@ -47,6 +47,14 @@ function cosine(p: Dist, q: Dist): number {
   return np && nq ? dot / Math.sqrt(np * nq) : 0;
 }
 
+/** Games with no opening name shouldn't count as a shared opening. */
+function known(d: Dist): Dist {
+  if (!("unknown" in d)) return d;
+  const rest = { ...d };
+  delete rest.unknown;
+  return rest;
+}
+
 export function zScores(p: Profile, ref: Reference): Record<ScalarKey, number> {
   const z = {} as Record<ScalarKey, number>;
   for (const k of SCALAR_KEYS) {
@@ -64,8 +72,8 @@ export function categorySimilarity(a: Profile, b: Profile, ref: Reference): Reco
     schedule: [bc(a.dists.hours, b.dists.hours), bc(a.dists.hours, b.dists.hours)], // hours weighted double
     tempo: [bc(a.dists.formats, b.dists.formats), bc(a.dists.formats, b.dists.formats)],
     openings: [
-      cosine(a.dists.openingsWhite, b.dists.openingsWhite),
-      cosine(a.dists.openingsBlack, b.dists.openingsBlack),
+      cosine(known(a.dists.openingsWhite), known(b.dists.openingsWhite)),
+      cosine(known(a.dists.openingsBlack), known(b.dists.openingsBlack)),
       bc(a.dists.firstMove, b.dists.firstMove),
       bc(a.dists.vsE4, b.dists.vsE4),
     ],
@@ -141,7 +149,10 @@ const COPY: Record<ScalarKey, TraitCopy> = {
 
 export interface Insight {
   trait: ScalarKey;
+  /** Written for player A ("You ..."). */
   text: string;
+  /** The same insight with both names, for anyone else viewing the result. */
+  third: string;
   strength: number;
 }
 
@@ -177,8 +188,8 @@ function sharedOpenings(a: Profile, b: Profile): SharedOpening[] {
   return out.sort((x, y) => Math.min(y.shareA, y.shareB) - Math.min(x.shareA, x.shareB)).slice(0, 3);
 }
 
-/** `a` is the app user ("you"); `b` is the friend, named in the text. */
-export function blend(a: Profile, b: Profile, friend: string, ref: Reference): BlendResult {
+/** `a` is the app user ("you", named `me` in the third-person text); `b` is the friend. */
+export function blend(a: Profile, b: Profile, friend: string, ref: Reference, me = "They"): BlendResult {
   const cats = categorySimilarity(a, b, ref);
   const pct = percentile(rawScore(cats), ref.rawQuantiles);
   const score = displayScore(pct);
@@ -189,15 +200,19 @@ export function blend(a: Profile, b: Profile, friend: string, ref: Reference): B
   for (const k of SCALAR_KEYS) {
     const c = COPY[k];
     if (za[k] >= 0.75 && zb[k] >= 0.75) {
-      shared.push({ trait: k, text: c.bothHi, strength: Math.min(za[k], zb[k]) + 0.25 });
+      shared.push({ trait: k, text: c.bothHi, third: bothThird(c.bothHi), strength: Math.min(za[k], zb[k]) + 0.25 });
     } else if (c.bothLo && za[k] <= -0.75 && zb[k] <= -0.75) {
       // Low-side matches are usually less remarkable, so they rank a bit lower.
-      shared.push({ trait: k, text: c.bothLo, strength: Math.min(-za[k], -zb[k]) });
+      shared.push({ trait: k, text: c.bothLo, third: bothThird(c.bothLo), strength: Math.min(-za[k], -zb[k]) });
     } else if (Math.abs(za[k] - zb[k]) >= 2) {
-      const text = za[k] > zb[k]
+      const aHigh = za[k] > zb[k];
+      const text = aHigh
         ? `You ${c.hi.you}, while ${friend} ${c.lo.they}`
         : `${friend} ${c.hi.they}, while you ${c.lo.you}`;
-      opposites.push({ trait: k, text, strength: Math.abs(za[k] - zb[k]) });
+      const third = aHigh
+        ? `${me} ${c.hi.they}, while ${friend} ${c.lo.they}`
+        : `${friend} ${c.hi.they}, while ${me} ${c.lo.they}`;
+      opposites.push({ trait: k, text, third, strength: Math.abs(za[k] - zb[k]) });
     }
   }
   shared.sort((x, y) => y.strength - x.strength);
@@ -216,6 +231,11 @@ export function blend(a: Profile, b: Profile, friend: string, ref: Reference): B
     sharedOpenings: sharedOpenings(a, b),
     personality: personality(score, shared, opposites),
   };
+}
+
+/** "You both play late" -> "Both play late"; "Most of your games are bullet" -> "Most of their games are bullet". */
+function bothThird(t: string): string {
+  return t.replace(/^You both /, "Both ").replace(/\byour\b/g, "their").replace(/\byou both\b/g, "they both").replace(/\byou\b/g, "they");
 }
 
 function personality(score: number, shared: Insight[], opposites: Insight[]): { name: string; tagline: string } {

@@ -1,26 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { blendPlayers, NotEnoughGamesError, parseRef } from "@/lib/blend-service";
-import { PlayerNotFoundError } from "@/lib/types";
+import { badRequest, errorResponse } from "@/lib/api-errors";
+import { createBlend, parseRef } from "@/lib/blend-service";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // Lichess exports can take ~25s for very active players
 
-/** GET /api/blend?a=chesscom:prats_3&b=lichess:EricRosen */
-export async function GET(req: NextRequest) {
-  const a = parseRef(req.nextUrl.searchParams.get("a"));
-  const b = parseRef(req.nextUrl.searchParams.get("b"));
-  if (!a || !b) {
-    return NextResponse.json({ error: "Use ?a=chesscom:username&b=lichess:username" }, { status: 400 });
-  }
+/** POST /api/blend {"a": "chesscom:prats_3", "b": "lichess:EricRosen"} -> {"id": "..."} */
+export async function POST(req: NextRequest) {
+  const body = await req.json().catch(() => ({}));
+  const a = parseRef(body.a ?? null);
+  const b = parseRef(body.b ?? null);
+  if (!a || !b) return badRequest("Enter two valid usernames");
   if (a.platform === b.platform && a.username.toLowerCase() === b.username.toLowerCase()) {
-    return NextResponse.json({ error: "Pick two different players" }, { status: 400 });
+    return badRequest("Pick two different players");
   }
   try {
-    return NextResponse.json(await blendPlayers(a, b));
+    const record = await createBlend(a, b);
+    return NextResponse.json({ id: record.id });
   } catch (e) {
-    if (e instanceof PlayerNotFoundError) return NextResponse.json({ error: e.message }, { status: 404 });
-    if (e instanceof NotEnoughGamesError) return NextResponse.json({ error: e.message }, { status: 422 });
-    console.error("blend failed", e);
-    return NextResponse.json({ error: "Couldn't reach Chess.com or Lichess. Try again in a minute." }, { status: 502 });
+    return errorResponse(e);
   }
 }

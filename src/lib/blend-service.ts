@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { cache } from "./cache";
 import { fetchPlayer } from "./fetch";
+import { Master, MastersFile, rankMasters } from "./masters";
+import mastersData from "./masters.json";
 import reference from "./reference.json";
 import { blend, BlendResult, Reference } from "./score";
 import { buildProfile, Profile } from "./traits";
@@ -22,13 +25,44 @@ export interface PlayerSummary {
   peakHour: number;
   favouritePiece: string;
   formats: Record<string, number>;
+  /** Share of games in six 4-hour buckets of local time, starting at midnight. */
+  hours: number[];
+  firstMove: { move: string; share: number } | null;
   topWhite: { name: string; share: number }[];
   topBlack: { name: string; share: number }[];
+  winEnds: Record<string, number>;
+  stats: { gamesPerDay: number; avgMoves: number; clockUse: number; drawRate: number; nightShare: number };
 }
 
-export interface BlendResponse extends BlendResult {
+/** A stored blend, shown at /b/<id>. Player 0 is "you", player 1 the friend. */
+export interface BlendRecord extends BlendResult {
+  kind: "blend";
+  id: string;
+  createdAt: number;
   players: [PlayerSummary, PlayerSummary];
-  cache: { store: "redis" | "memory"; hits: [boolean, boolean] };
+}
+
+export interface MasterSummary {
+  name: string;
+  title: string | null;
+  platform: Platform;
+  username: string;
+  avatar: string | null;
+  country: string | null;
+  /** 1..99 match %: how this pair ranks among all player-master pairs in the reference pool. */
+  match: number;
+}
+
+/** A stored "Which master are you?" result, shown at /m/<id>. */
+export interface MatchRecord {
+  kind: "match";
+  id: string;
+  createdAt: number;
+  player: PlayerSummary;
+  mastersCompared: number;
+  top: MasterSummary[];
+  /** Full blend between the user and their #1 master. */
+  best: BlendResult & { master: PlayerSummary };
 }
 
 // ---------- profile cache ----------
@@ -98,30 +132,100 @@ async function getProfile(ref: PlayerRef): Promise<{ info: PlayerInfo; profile: 
   return { info: entry.info, profile: entry.profile, cached };
 }
 
-function summarise(info: PlayerInfo, p: Profile): PlayerSummary {
+function summarise(info: Pick<PlayerInfo, "platform" | "username" | "avatar" | "country">, p: Profile): PlayerSummary {
+  const first = Object.entries(p.dists.firstMove).sort((x, y) => y[1] - x[1])[0];
   return {
     platform: info.platform,
     username: info.username,
-    avatar: info.avatar,
-    country: info.country,
+    avatar: info.avatar ?? undefined,
+    country: info.country ?? undefined,
     games: p.games,
     peakHour: p.facts.peakHour,
     favouritePiece: p.facts.favouritePiece,
     formats: p.dists.formats,
+    hours: Array.from({ length: 6 }, (_, i) => p.dists.hours[String(i)] ?? 0),
+    firstMove: first ? { move: first[0], share: first[1] } : null,
     topWhite: p.facts.topWhite,
     topBlack: p.facts.topBlack,
+    winEnds: p.dists.winEnds,
+    stats: {
+      gamesPerDay: p.scalars.gamesPerDay,
+      avgMoves: p.scalars.avgLength,
+      clockUse: p.scalars.clockUse,
+      drawRate: p.scalars.drawRate,
+      nightShare: p.scalars.nightShare,
+    },
   };
 }
 
+// ---------- stored results ----------
+// Every blend gets its own id and link, so a result stays the same even after profiles refresh.
+const RECORD_TTL_SEC = 90 * 24 * 60 * 60;
+const ID_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/l/I
+
+function newId(): string {
+  const bytes = randomBytes(8);
+  let id = "";
+  for (const b of bytes) id += ID_ALPHABET[b % ID_ALPHABET.length];
+  return id;
+}
+
+const recordKey = (kind: "blend" | "match", id: string) => `${kind}:${id}`;
+export const isValidId = (id: string) => /^[A-Za-z0-9]{8}$/.test(id);
+
 /** Player `a` is the person using the app ("you"); `b` is the friend. */
-export async function blendPlayers(a: PlayerRef, b: PlayerRef): Promise<BlendResponse> {
+export async function createBlend(a: PlayerRef, b: PlayerRef): Promise<BlendRecord> {
   const [pa, pb] = await Promise.all([getProfile(a), getProfile(b)]);
-  const result = blend(pa.profile, pb.profile, pb.info.username, reference as Reference);
-  return {
-    ...result,
+  const record: BlendRecord = {
+    ...blend(pa.profile, pb.profile, pb.info.username, reference as Reference, pa.info.username),
+    kind: "blend",
+    id: newId(),
+    createdAt: Date.now(),
     players: [summarise(pa.info, pa.profile), summarise(pb.info, pb.profile)],
-    cache: { store: cache.kind, hits: [pa.cached, pb.cached] },
   };
+  await cache.set(recordKey("blend", record.id), record, RECORD_TTL_SEC);
+  return record;
+}
+
+const MASTERS = mastersData as unknown as MastersFile;
+export const MASTER_COUNT = MASTERS.masters.length;
+
+export async function createMatch(a: PlayerRef): Promise<MatchRecord> {
+  const pa = await getProfile(a);
+  const me = (m: Master) => m.platform === a.platform && m.username.toLowerCase() === a.username.toLowerCase();
+  const pool: MastersFile = { ...MASTERS, masters: MASTERS.masters.filter((m) => !me(m)) };
+  const ranked = rankMasters(pa.profile, pool);
+  const best = ranked[0].master;
+  const record: MatchRecord = {
+    kind: "match",
+    id: newId(),
+    createdAt: Date.now(),
+    player: summarise(pa.info, pa.profile),
+    mastersCompared: pool.masters.length,
+    top: ranked.slice(0, 5).map(({ master: m, match }) => ({
+      name: m.name,
+      title: m.title,
+      platform: m.platform,
+      username: m.username,
+      avatar: m.avatar,
+      country: m.country,
+      match: Math.max(1, Math.min(99, Math.round(match * 100))),
+    })),
+    best: {
+      ...blend(pa.profile, best.profile, best.name, reference as Reference, pa.info.username),
+      master: summarise({ ...best, avatar: best.avatar ?? undefined, country: best.country ?? undefined }, best.profile),
+    },
+  };
+  await cache.set(recordKey("match", record.id), record, RECORD_TTL_SEC);
+  return record;
+}
+
+export async function getBlendRecord(id: string): Promise<BlendRecord | null> {
+  return isValidId(id) ? cache.get<BlendRecord>(recordKey("blend", id)) : null;
+}
+
+export async function getMatchRecord(id: string): Promise<MatchRecord | null> {
+  return isValidId(id) ? cache.get<MatchRecord>(recordKey("match", id)) : null;
 }
 
 /** "chesscom:prats_3" or "lichess:EricRosen" -> PlayerRef */
