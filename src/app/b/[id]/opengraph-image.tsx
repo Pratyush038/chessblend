@@ -1,4 +1,4 @@
-import { getBlendRecord } from "@/lib/blend-service";
+import { getBlendRecord, refreshRivalry } from "@/lib/blend-service";
 import { notFoundImage, renderShareImage } from "@/lib/share-image";
 
 export const runtime = "nodejs";
@@ -7,6 +7,7 @@ export const contentType = "image/png";
 export const alt = "ChessBlend result";
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
-  const r = await getBlendRecord((await params).id);
+  const stored = await getBlendRecord((await params).id);
+  const r = stored && (await refreshRivalry(stored));
   return r ? renderShareImage(r, "og") : notFoundImage("og");
 }

@@ -56,6 +56,35 @@ export async function fetchChessComGames(username: string, sinceMs: number, maxG
   return games.sort((a, b) => b.endAt - a.endAt).slice(0, maxGames);
 }
 
+/** URLs of every monthly archive for a player, oldest first. Null if the player doesn't exist. */
+export async function fetchChessComArchives(username: string): Promise<string[] | null> {
+  const list = await getJson<{ archives: string[] }>(`${API}/${encodeURIComponent(username.toLowerCase())}/games/archives`);
+  return list?.archives ?? null;
+}
+
+/**
+ * One month of `username`'s games against `opponent` (filtered before parsing PGNs). Variant games
+ * (Chess960, crazyhouse...) only count towards `variants`, since Chess.com's own head-to-head
+ * record includes them but our move stats can't use them.
+ */
+export async function fetchChessComMonthVs(url: string, username: string, opponent: string): Promise<{ games: Game[]; variants: Result[] }> {
+  const me = username.toLowerCase(), opp = opponent.toLowerCase();
+  const data = await getJson<{ games: CcGame[] }>(url);
+  const games: Game[] = [];
+  const variants: Result[] = [];
+  for (const g of data?.games ?? []) {
+    const w = g.white.username.toLowerCase(), b = g.black.username.toLowerCase();
+    if (!((w === me && b === opp) || (w === opp && b === me))) continue;
+    const parsed = parseGame(g, me);
+    if (parsed) games.push(parsed);
+    else {
+      const mine = w === me ? g.white : g.black;
+      variants.push(mine.result === "win" ? "win" : DRAWS.has(mine.result) ? "draw" : "loss");
+    }
+  }
+  return { games, variants };
+}
+
 function parseGame(g: CcGame, me: string): Game | null {
   if (g.rules !== "chess" || !g.pgn) return null;
   if (g.initial_setup && !g.initial_setup.startsWith(STANDARD_START)) return null;
@@ -98,6 +127,7 @@ function parseGame(g: CcGame, me: string): Game | null {
     clocks: clocks.length === moves.length ? clocks : undefined,
     baseSec: base,
     incSec: inc,
+    url: g.url,
   };
 }
 

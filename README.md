@@ -29,6 +29,20 @@ npm run dev        # http://localhost:3000
   master is #1 for roughly the same share of ordinary players (otherwise the master with the most
   "average" habits wins for everyone).
 - `src/components/`: home page, story player and the blend / master stories.
+- `src/lib/together.ts`: games the two players have played against each other (same platform only):
+  record, streaks, quickest and longest game, most common opening. Lichess uses its opponent filter for the
+  full all-time history. Chess.com's public API has no head-to-head endpoint, so `src/lib/rivalry.ts` reads
+  one player's monthly archives (only months both played, newest first, two at a time) and keeps games
+  against the other. It starts when Blend is pressed, keeps running after the response via `after()`
+  (`maxDuration` 300 s, 240 s budget), and is cached per pair for a day. The story shows last year's
+  numbers and polls `GET /api/blend/<id>/rivalry` until the full record lands; the record is then saved.
+  Variant games (Chess960, crazyhouse...) count in the win/draw/loss record, as on Chess.com's own profile,
+  but in no other stat. Pairs with 10+ games together become "Old Sparring Partners".
+- `src/lib/persona.ts` + `src/lib/habits.ts`: each player's chess personality ("The Night Owl", "The Grinder"...),
+  picked from their most unusual habits against the reference pool's per-habit percentiles
+  (`scalarQuantiles` in `reference.json`), with two or three numbers that back it up.
+- Masters match %: compared with every pool player's top five masters (not with all pairs), shown as 40..98,
+  so a typical #1 reads in the 70s and only standout matches reach the 90s.
 
 ## Cache
 
@@ -63,3 +77,8 @@ npx tsx scripts/bias-check.ts           # score vs platform / rating gap
 ```
 
 The calibration prints a signal check: two halves of the same player's games should blend far above random pairs.
+
+## Credits
+
+- Chess pieces in `public/pieces/` are the "cburnett" set by Colin M.L. Burnett, taken from Lichess, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- Opening lines are replayed with [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause).

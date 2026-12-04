@@ -55,3 +55,22 @@ Shortcomings found during the MVP. To fix later.
   restarts (fine locally; production needs Upstash).
 - **"You" detection is per browser:** the creator is remembered in localStorage, so opening your own link on another
   device shows names instead of "You".
+
+## Games together
+
+- **Chess.com full history takes time:** about 20 s for two players active since 2020, more for longer histories.
+  It runs in the background; anyone who taps straight to the head-to-head card first sees last year's numbers
+  with "Still counting older games…", and the card updates in place. Histories that don't finish within the
+  240 s budget show "Since <month>" instead of all-time.
+- **Background work needs a long function limit:** `/api/blend` sets `maxDuration = 300`, which Vercel allows
+  with Fluid compute. On a shorter limit the backfill is cut off and the record falls back to "Since <month>".
+- **Rate limits:** the backfill runs alongside the two profile fetches, so Chess.com may occasionally answer 429;
+  `getJson` backs off and retries, which only slows the backfill.
+- **Cross-platform pairs get no slide**, since they can't have played each other.
+- **One-off games are skipped:** a single game together on Chess.com isn't stored; pairs need 2+ games.
+
+## Personalities and insights
+
+- **Percentiles come from a 166-player pool** (120 Chess.com, 46 Lichess), so "Top 5% of players" means top 5%
+  of that pool, not of everyone on the site.
+- **Older stored results have no personalities**; their stories skip those cards.

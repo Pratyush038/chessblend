@@ -1,40 +1,85 @@
 @import "tailwindcss";
 
-/* Warm, light theme. Accents: maroon for text, raspberry for rings and glows. */
+/*
+ * Chess-board palette: charcoal base, green accent, cream and green squares.
+ * Every color used by components is a variable, so a slide "tone" can redefine them:
+ *   fg / fg-muted   text
+ *   card / card-line   cards and their borders
+ *   pa / pb         player A and player B in charts
+ *   track           empty part of bars
+ *   hl              highlighted numbers and links
+ */
+:root,
+.tone-dark {
+  --bg: #22211e;
+  --fg: #f3f1ec;
+  --fg-muted: #a9a59d;
+  --card: #2c2a27;
+  --card-line: #44413c;
+  --pa: #ebecd0;
+  --pb: #81b64c;
+  --track: rgba(255, 255, 255, 0.08);
+  --hl: #9dd060;
+}
+
+.tone-green {
+  --bg: #4e7837;
+  --fg: #ffffff;
+  --fg-muted: rgba(255, 255, 255, 0.78);
+  --card: rgba(0, 0, 0, 0.18);
+  --card-line: rgba(255, 255, 255, 0.18);
+  --pa: #ebecd0;
+  --pb: #1d1c1a;
+  --track: rgba(0, 0, 0, 0.22);
+  --hl: #ebecd0;
+}
+
+.tone-cream {
+  --bg: #ebecd0;
+  --fg: #22211e;
+  --fg-muted: #5d5a52;
+  --card: rgba(255, 255, 255, 0.6);
+  --card-line: rgba(34, 33, 30, 0.14);
+  --pa: #22211e;
+  --pb: #5d8a3a;
+  --track: rgba(34, 33, 30, 0.1);
+  --hl: #4e7837;
+}
+
 :root {
-  --accent: #c72454;
-  --accent-dark: #8b1739;
-  --ink: #221417;
-  --muted: #6e5259;
-  --line: #e9c7cf;
-  --page: #fff8f7;
-  --surface: #fff0f0;
+  --accent: #81b64c;
+  --accent-hover: #95c75a;
+  --board-light: #ebecd0;
+  --board-dark: #739552;
 }
 
 @theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-card: var(--card);
+  --color-card-line: var(--card-line);
+  --color-pa: var(--pa);
+  --color-pb: var(--pb);
+  --color-track: var(--track);
+  --color-hl: var(--hl);
   --color-accent: var(--accent);
-  --color-accent-dark: var(--accent-dark);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-page: var(--page);
-  --color-surface: var(--surface);
+  --color-accent-hover: var(--accent-hover);
   --font-display: var(--font-space-grotesk), "Avenir Next", sans-serif;
   --font-sans: var(--font-plex), "Segoe UI", sans-serif;
 }
 
 html {
-  background: var(--page);
+  background: #22211e;
 }
 
 body {
   min-height: 100dvh;
-  color: var(--ink);
+  color: var(--fg);
   font-family: var(--font-plex), "Segoe UI", sans-serif;
   background:
-    radial-gradient(circle at top left, rgba(199, 36, 84, 0.08), transparent 448px),
-    radial-gradient(circle at top right, rgba(139, 23, 57, 0.08), transparent 416px),
-    linear-gradient(#fffdfc, #fff8f7);
+    radial-gradient(circle at 15% 0%, rgba(129, 182, 76, 0.1), transparent 420px),
+    #22211e;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -50,6 +95,15 @@ body {
   letter-spacing: -0.03em;
 }
 
+/* Faint checkerboard texture for slide backgrounds. */
+.checker {
+  background-image: conic-gradient(rgba(255, 255, 255, 0.035) 25%, transparent 0 50%, rgba(255, 255, 255, 0.035) 0 75%, transparent 0);
+  background-size: 56px 56px;
+}
+.tone-cream .checker {
+  background-image: conic-gradient(rgba(0, 0, 0, 0.035) 25%, transparent 0 50%, rgba(0, 0, 0, 0.035) 0 75%, transparent 0);
+}
+
 @keyframes story-progress {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
@@ -59,13 +113,19 @@ body {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
 }
-
 .rise { animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .rise-1 { animation-delay: 0.08s; }
 .rise-2 { animation-delay: 0.18s; }
 .rise-3 { animation-delay: 0.3s; }
 .rise-4 { animation-delay: 0.45s; }
 .rise-5 { animation-delay: 0.6s; }
+
+@keyframes pop {
+  0% { opacity: 0; transform: scale(0.85); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
+.pop { animation: pop 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 
 @keyframes grow {
   from { transform: scaleX(0); }
@@ -80,5 +140,5 @@ body {
 .grow-y { transform-origin: bottom; animation: grow-y 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise, .grow, .grow-y { animation: none; }
+  .rise, .grow, .grow-y, .pop { animation: none; }
 }

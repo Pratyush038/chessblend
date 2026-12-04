@@ -1,3 +1,4 @@
+import { habitShort } from "./habits";
 import { Dist, Profile, SCALAR_KEYS, ScalarKey } from "./traits";
 
 export const CATEGORIES = ["schedule", "tempo", "openings", "style", "endings"] as const;
@@ -26,6 +27,8 @@ export interface Reference {
   players: number;
   pairs: number;
   scalars: Record<ScalarKey, { mean: number; std: number }>;
+  /** 101 values per habit: its value at percentiles 0..100 across the pool. */
+  scalarQuantiles: Record<ScalarKey, number[]>;
   rawQuantiles: number[]; // 101 values: raw score at percentiles 0..100 across random pairs
   categoryQuantiles: Record<Category, number[]>;
 }
@@ -154,6 +157,8 @@ export interface Insight {
   /** The same insight with both names, for anyone else viewing the result. */
   third: string;
   strength: number;
+  /** Both players' actual numbers for this habit (A, then B), e.g. ["41%", "38%"]. */
+  values?: [string, string];
 }
 
 export interface SharedOpening {
@@ -161,6 +166,8 @@ export interface SharedOpening {
   color: "white" | "black";
   shareA: number;
   shareB: number;
+  /** Player A's usual first moves in it, for the board diagram. */
+  line?: string[];
 }
 
 export interface BlendResult {
@@ -181,7 +188,10 @@ function sharedOpenings(a: Profile, b: Profile): SharedOpening[] {
     for (const k of Object.keys(da)) {
       if (k === "unknown" || !db[k]) continue;
       if (Math.min(da[k], db[k]) >= 0.05) {
-        out.push({ name: a.facts.openingNames[k] ?? b.facts.openingNames[k], color, shareA: da[k], shareB: db[k] });
+        const name = a.facts.openingNames[k] ?? b.facts.openingNames[k];
+        const tops = (p: Profile) => (color === "white" ? p.facts.topWhite : p.facts.topBlack);
+        const line = [...tops(a), ...tops(b)].find((o) => o.name === name && o.line)?.line;
+        out.push({ name, color, shareA: da[k], shareB: db[k], line });
       }
     }
   }
@@ -199,11 +209,13 @@ export function blend(a: Profile, b: Profile, friend: string, ref: Reference, me
   const opposites: Insight[] = [];
   for (const k of SCALAR_KEYS) {
     const c = COPY[k];
+    const va = habitShort(k, a.scalars[k]), vb = habitShort(k, b.scalars[k]);
+    const values: [string, string] | undefined = va && vb ? [va, vb] : undefined;
     if (za[k] >= 0.75 && zb[k] >= 0.75) {
-      shared.push({ trait: k, text: c.bothHi, third: bothThird(c.bothHi), strength: Math.min(za[k], zb[k]) + 0.25 });
+      shared.push({ trait: k, text: c.bothHi, third: bothThird(c.bothHi), strength: Math.min(za[k], zb[k]) + 0.25, values });
     } else if (c.bothLo && za[k] <= -0.75 && zb[k] <= -0.75) {
       // Low-side matches are usually less remarkable, so they rank a bit lower.
-      shared.push({ trait: k, text: c.bothLo, third: bothThird(c.bothLo), strength: Math.min(-za[k], -zb[k]) });
+      shared.push({ trait: k, text: c.bothLo, third: bothThird(c.bothLo), strength: Math.min(-za[k], -zb[k]), values });
     } else if (Math.abs(za[k] - zb[k]) >= 2) {
       const aHigh = za[k] > zb[k];
       const text = aHigh
@@ -212,7 +224,7 @@ export function blend(a: Profile, b: Profile, friend: string, ref: Reference, me
       const third = aHigh
         ? `${me} ${c.hi.they}, while ${friend} ${c.lo.they}`
         : `${friend} ${c.hi.they}, while ${me} ${c.lo.they}`;
-      opposites.push({ trait: k, text, third, strength: Math.abs(za[k] - zb[k]) });
+      opposites.push({ trait: k, text, third, strength: Math.abs(za[k] - zb[k]), values });
     }
   }
   shared.sort((x, y) => y.strength - x.strength);

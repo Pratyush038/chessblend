@@ -15,12 +15,16 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#fff8f7" };
+export const viewport: Viewport = { themeColor: "#22211e" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${display.variable} ${plex.variable} antialiased`}>{children}</body>
+      {/* Extensions (e.g. Video Speed Controller adds "vsc-initialized") edit <body> before React
+          hydrates; ignore attribute differences on this one element. */}
+      <body className={`${display.variable} ${plex.variable} antialiased`} suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

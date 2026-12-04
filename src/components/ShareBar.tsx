@@ -69,7 +69,9 @@ export default function ShareBar({ url, imagePath, shareText, fileName, secondar
       const file = new File([blob], fileName, { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], text: `${shareText} ${abs(url)}` });
+          // Share the picture on its own. Adding the link made WhatsApp attach a link preview too,
+          // and the preview is nearly the same picture, so it arrived twice.
+          await navigator.share({ files: [file] });
           return;
         } catch (e) {
           if ((e as Error).name === "AbortError") return;
@@ -90,29 +92,29 @@ export default function ShareBar({ url, imagePath, shareText, fileName, secondar
   return (
     <div className="flex flex-col gap-2.5">
       <div className="grid grid-cols-2 gap-2.5">
-        <button onClick={shareLink} className="rounded-full bg-ink px-4 py-3.5 text-[0.95rem] font-semibold text-white transition hover:bg-accent-dark">
+        <button onClick={shareLink} className="rounded-[14px] bg-accent px-4 py-3.5 text-[0.95rem] font-bold text-white shadow-[0_4px_0_#5d8a3a] transition hover:bg-accent-hover active:translate-y-[2px] active:shadow-[0_2px_0_#5d8a3a]">
           Share link
         </button>
-        <button onClick={saveImage} disabled={busy} className="rounded-full border border-line bg-white px-4 py-3.5 text-[0.95rem] font-semibold text-ink transition hover:border-accent/50 disabled:opacity-50">
+        <button onClick={saveImage} disabled={busy} className="rounded-[14px] border border-card-line bg-card px-4 py-3.5 text-[0.95rem] font-bold text-fg transition hover:border-accent disabled:opacity-50">
           {busy ? "Making image" : "Save image"}
         </button>
       </div>
       <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm font-semibold">
         {secondary.map((s) =>
           s.href ? (
-            <Link key={s.label} href={s.href} className="text-accent-dark underline-offset-4 hover:underline">{s.label}</Link>
+            <Link key={s.label} href={s.href} className="text-hl underline-offset-4 hover:underline">{s.label}</Link>
           ) : (
             <button
               key={s.label}
               onClick={async () => flash((await copy(abs(s.copyPath!))) ? "Invite link copied" : abs(s.copyPath!))}
-              className="text-accent-dark underline-offset-4 hover:underline"
+              className="text-hl underline-offset-4 hover:underline"
             >
               {s.label}
             </button>
           ),
         )}
       </div>
-      <p className={`h-5 text-center text-sm text-muted transition-opacity ${note ? "opacity-100" : "opacity-0"}`} aria-live="polite">{note}</p>
+      <p className={`h-5 text-center text-sm text-fg-muted transition-opacity ${note ? "opacity-100" : "opacity-0"}`} aria-live="polite">{note}</p>
     </div>
   );
 }

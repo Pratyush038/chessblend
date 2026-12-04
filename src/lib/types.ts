@@ -22,6 +22,7 @@ export interface Game {
   clocks?: number[]; // seconds left after each ply, both sides
   baseSec: number;
   incSec: number;
+  url?: string; // link to the game on Chess.com / Lichess
 }
 
 export interface PlayerRef {

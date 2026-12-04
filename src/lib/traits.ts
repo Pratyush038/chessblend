@@ -1,4 +1,4 @@
-import { openingKey } from "./openings";
+import { openingKey, possessive } from "./openings";
 import { Game, PlayerInfo } from "./types";
 
 export type Dist = Record<string, number>; // shares summing to ~1
@@ -24,11 +24,15 @@ export interface Profile {
   facts: {
     peakHour: number; // local hour 0-23
     favouritePiece: string;
-    topWhite: { name: string; share: number }[];
-    topBlack: { name: string; share: number }[];
+    /** `line`: the player's most common first moves in that opening (SAN, both sides), for board diagrams. */
+    topWhite: { name: string; share: number; line?: string[] }[];
+    topBlack: { name: string; share: number; line?: string[] }[];
     openingNames: Record<string, string>; // openingKey -> display name
   };
 }
+
+/** Plies kept for opening diagrams: four moves each, enough to show the opening's shape. */
+const LINE_PLIES = 8;
 
 const PIECE_NAMES: Record<string, string> = { P: "Pawn", N: "Knight", B: "Bishop", R: "Rook", Q: "Queen", K: "King" };
 
@@ -62,6 +66,7 @@ export function buildProfile(games: Game[], info: PlayerInfo): Profile {
   const openB: Record<string, number> = {};
   const openAll: Record<string, number> = {};
   const openingNames: Record<string, string> = {};
+  const lineCounts: Record<string, Record<string, number>> = {}; // "white:italian game" -> first moves -> count
   const castling: Record<string, number> = {};
   const pieces: Record<string, number> = {};
   const winEnds: Record<string, number> = {};
@@ -87,7 +92,12 @@ export function buildProfile(games: Game[], info: PlayerInfo): Profile {
     inc(formats, g.timeClass);
 
     const key = openingKey(g.opening);
-    openingNames[key] ??= g.opening;
+    openingNames[key] ??= possessive(g.opening);
+    if (key !== "unknown" && g.moves.length >= LINE_PLIES) {
+      const byLine = (lineCounts[`${g.color}:${key}`] ??= {});
+      const line = g.moves.slice(0, LINE_PLIES).join(" ");
+      byLine[line] = (byLine[line] ?? 0) + 1;
+    }
     inc(g.color === "white" ? openW : openB, key);
     inc(openAll, key);
     if (g.color === "white" && g.moves[0]) inc(firstMove, g.moves[0].replace(/[+#]/g, ""));
@@ -164,9 +174,14 @@ export function buildProfile(games: Game[], info: PlayerInfo): Profile {
   const share = (k: string, m: Record<string, number>) => (normalise(m)[k] ?? 0);
   const fmt = normalise(formats);
   const pieceDist = normalise(pieces);
-  const top = (m: Record<string, number>) =>
+  const mostCommonLine = (color: string, key: string) => {
+    const best = Object.entries(lineCounts[`${color}:${key}`] ?? {}).sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0].split(" ") : undefined;
+  };
+  const top = (m: Record<string, number>, color: "white" | "black") =>
     Object.entries(normalise(m)).filter(([k]) => k !== "unknown")
-      .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, s]) => ({ name: openingNames[k], share: s }));
+      .sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([k, s]) => ({ name: openingNames[k], share: s, line: mostCommonLine(color, k) }));
 
   return {
     games: n,
@@ -212,8 +227,8 @@ export function buildProfile(games: Game[], info: PlayerInfo): Profile {
       peakHour: hourly.indexOf(Math.max(...hourly)),
       // Pawns and the king move most for everyone, so "favourite" means among N, B, R, Q.
       favouritePiece: PIECE_NAMES[Object.entries(pieceDist).filter(([p]) => "NBRQ".includes(p)).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "N"],
-      topWhite: top(openW),
-      topBlack: top(openB),
+      topWhite: top(openW, "white"),
+      topBlack: top(openB, "black"),
       openingNames,
     },
   };

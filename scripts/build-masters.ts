@@ -14,8 +14,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fetchPlayer } from "../src/lib/fetch";
 import { getJson, USER_AGENT } from "../src/lib/fetch/http";
-import { balancedScore, rankMasters, type Master, type MastersFile } from "../src/lib/masters";
-import { categorySimilarity, rawScore, Reference } from "../src/lib/score";
+import { balancedScore, matchPercent, rankMasters, type Master, type MastersFile } from "../src/lib/masters";
+import { categorySimilarity, percentile, rawScore, Reference } from "../src/lib/score";
 
 const TITLES = new Set(["GM", "IM", "FM", "CM", "NM", "WGM", "WIM", "WFM", "WCM"]);
 import { buildProfile, Profile } from "../src/lib/traits";
@@ -253,8 +253,10 @@ async function main() {
     masters.forEach((m, j) => (m.bias -= (0.02 * (wins[j] - target)) / target));
   }
 
-  const all = pool.flatMap((_, i) => masters.map((m, j) => z[i][j] + m.bias));
-  const file: MastersFile = compact({ masters, matchQuantiles: quantiles(all) });
+  // Match % compares a pair with other players' top five masters, not with every pair: anyone's
+  // best of 35 beats almost all random pairs, which made every result read 90-95%.
+  const topFive = pool.flatMap((_, i) => masters.map((m, j) => z[i][j] + m.bias).sort((a, b) => b - a).slice(0, 5));
+  const file: MastersFile = compact({ masters, matchQuantiles: quantiles(topFive) });
   fs.writeFileSync(OUT, JSON.stringify(file));
   console.log(`\nwrote ${masters.length} masters to ${path.relative(process.cwd(), OUT)} (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB)`);
   console.log(`bias range ${Math.min(...masters.map((m) => m.bias)).toFixed(2)} to ${Math.max(...masters.map((m) => m.bias)).toFixed(2)}`);
@@ -276,6 +278,11 @@ async function main() {
     const half = buildProfile([...m.games].sort((x, y) => x.startAt - y.startAt).filter((_, i) => i % 2 === 0), m.info);
     ranks.push(rankMasters(half, file).findIndex((r) => r.master.name === m.candidate.name) + 1);
   }
+  const shown = (x: number) => matchPercent(percentile(x, file.matchQuantiles));
+  const firsts = pool.map((_, i) => shown(Math.max(...masters.map((m, j) => z[i][j] + m.bias)))).sort((a, b) => a - b);
+  const fifths = pool.map((_, i) => shown(masters.map((m, j) => z[i][j] + m.bias).sort((a, b) => b - a)[4])).sort((a, b) => a - b);
+  const q = (xs: number[]) => [0.05, 0.5, 0.95].map((f) => xs[Math.floor(f * (xs.length - 1))]).join("/");
+  console.log(`MATCH %: #1 p5/p50/p95 = ${q(firsts)}, #5 = ${q(fifths)}`);
   console.log(`SELF-CHECK: master found at #1 for ${ranks.filter((r) => r === 1).length}/${ranks.length}, ` +
     `top 3 for ${ranks.filter((r) => r <= 3).length}/${ranks.length} (ranks: ${ranks.join(" ")})`);
 }

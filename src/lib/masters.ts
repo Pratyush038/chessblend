@@ -25,7 +25,7 @@ export interface Master {
 
 export interface MastersFile {
   masters: Master[];
-  /** 101 quantiles of the balanced score over all (pool player, master) pairs, for the match %. */
+  /** 101 quantiles of the balanced score over every pool player's top five masters, for the match %. */
   matchQuantiles: number[];
 }
 
@@ -33,9 +33,12 @@ export interface MasterMatch {
   master: Master;
   /** Balanced score used for ranking. */
   score: number;
-  /** 0..1: share of all player-master pairs in the pool this pair beats. */
+  /** 0..1: share of pool players' top-five matches this pair beats. */
   match: number;
 }
+
+/** Shown match %, 40..98: a typical #1 lands in the 70s-80s and only standout pairs reach the 90s. */
+export const matchPercent = (match: number) => Math.round(40 + 58 * match);
 
 export function balancedScore(p: Profile, m: Master, ref = reference as Reference): number {
   const raw = rawScore(categorySimilarity(p, m.profile, ref));

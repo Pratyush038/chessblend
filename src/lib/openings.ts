@@ -17,7 +17,16 @@ export function openingFamily(name: string): string {
     out.push(w);
     if (FAMILY_END.has(w.toLowerCase()) && out.length >= 2) break;
   }
-  return titleCase((out.length ? out : words.slice(0, 2)).join(" ").toLowerCase()) || "Unknown";
+  const family = titleCase((out.length ? out : words.slice(0, 2)).join(" ").toLowerCase());
+  return family ? possessive(family) : "Unknown";
+}
+
+// Chess.com slugs have no apostrophes ("Kings-Indian-Defense"), so put them back for display.
+// openingKey() strips them again, so matching across platforms is unaffected.
+const POSSESSIVE = /\b(Alekhine|Queen|King|Bishop|Petrov|Bird|Owen|Larsen|Philidor|Nimzowitsch|Anderssen|Van Geet|Mieses|Barnes|Amar|Ware|Clemenz|Grob|Englund|Hippopotamus)s\b/g;
+
+export function possessive(name: string): string {
+  return name.replace(POSSESSIVE, "$1's");
 }
 
 /** Chess.com gives "https://www.chess.com/openings/Scandinavian-Defense-Modern-Variation-4.Bc4". */
@@ -28,7 +37,12 @@ export function openingFromChessComUrl(url?: string): string {
   return openingFamily(slug.replace(/-/g, " "));
 }
 
-/** Stable key for comparing families across platforms. */
+/**
+ * Stable key for comparing families across platforms. A trailing "Opening" or "Game" is dropped
+ * because the sites disagree on it: Chess.com "Ruy Lopez Opening" vs Lichess "Ruy Lopez", and
+ * Chess.com "Queens Pawn Opening" vs Lichess "Queen's Pawn Game".
+ */
 export function openingKey(family: string): string {
-  return family.toLowerCase().replace(/[^a-z ]/g, "").replace(/defence/g, "defense").trim();
+  return family.toLowerCase().replace(/[^a-z ]/g, "").replace(/defence/g, "defense").replace(/\s+/g, " ").trim()
+    .replace(/ (opening|game)$/, "");
 }

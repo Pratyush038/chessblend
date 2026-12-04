@@ -27,11 +27,14 @@ export async function fetchLichessPlayer(username: string): Promise<PlayerInfo> 
   return { platform: "lichess", username: u.username, displayName: u.username, country, utcOffset: utcOffsetForCountry(country) };
 }
 
-/** Anonymous exports stream ~20 games/s, so maxGames directly bounds the wait. */
-export async function fetchLichessGames(username: string, sinceMs: number, maxGames: number): Promise<Game[]> {
-  const params = new URLSearchParams({
-    since: String(sinceMs), max: String(maxGames), moves: "true", clocks: "true", opening: "true", pgnInJson: "false",
-  });
+/**
+ * Anonymous exports stream ~20 games/s, so maxGames directly bounds the wait.
+ * With `vs`, only games against that player are returned (all time when sinceMs is null).
+ */
+export async function fetchLichessGames(username: string, sinceMs: number | null, maxGames: number, vs?: string): Promise<Game[]> {
+  const params = new URLSearchParams({ max: String(maxGames), moves: "true", clocks: "true", opening: "true", pgnInJson: "false" });
+  if (sinceMs !== null) params.set("since", String(sinceMs));
+  if (vs) params.set("vs", vs);
   const res = await fetch(`${API}/games/user/${encodeURIComponent(username)}?${params}`, {
     headers: { Accept: "application/x-ndjson", "User-Agent": USER_AGENT },
     cache: "no-store",
@@ -88,5 +91,6 @@ function parseGame(g: LiGame, me: string): Game | null {
     clocks,
     baseSec: g.clock?.initial ?? (g.daysPerTurn ?? 1) * 86400,
     incSec: g.clock?.increment ?? 0,
+    url: `https://lichess.org/${g.id}`,
   };
 }

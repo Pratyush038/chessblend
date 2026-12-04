@@ -143,8 +143,10 @@ async function main() {
     const std = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) || 1e-6;
     scalars[k] = { mean, std };
   }
+  // Per-habit percentiles, for "more than 88% of players" lines on the cards.
+  const scalarQuantiles = Object.fromEntries(SCALAR_KEYS.map((k) => [k, quantiles(profiles.map((p) => p.scalars[k])).map((v) => +v.toPrecision(4))])) as Reference["scalarQuantiles"];
   const partial: Reference = {
-    players: profiles.length, pairs: 0, scalars, rawQuantiles: [],
+    players: profiles.length, pairs: 0, scalars, scalarQuantiles, rawQuantiles: [],
     categoryQuantiles: {} as Reference["categoryQuantiles"],
   };
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import BlendStory from "@/components/BlendStory";
-import { getBlendRecord } from "@/lib/blend-service";
+import { getBlendRecord, refreshRivalry } from "@/lib/blend-service";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -15,7 +15,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function Page({ params }: Params) {
-  const r = await getBlendRecord((await params).id);
-  if (!r) notFound();
+  const stored = await getBlendRecord((await params).id);
+  if (!stored) notFound();
+  const r = await refreshRivalry(stored);
   return <BlendStory record={r} />;
 }
